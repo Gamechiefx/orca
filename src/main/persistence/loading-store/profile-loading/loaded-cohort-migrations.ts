@@ -36,12 +36,11 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
-    if (typeof state.settings?.nativeChatMarkNewMessages !== 'boolean') {
-      this.runtime.loadNeedsSave = true
-      // Why not a default: writers that spread defaults into saved settings would turn existing profiles off.
-      state = {
-        ...state,
-        settings: { ...state.settings, nativeChatMarkNewMessages: existingProfile }
+    // Why not defaults: writers that spread defaults into saved settings would turn existing profiles off.
+    for (const key of ['nativeChatMarkNewMessages', 'nativeChatComposerDetails'] as const) {
+      if (typeof state.settings?.[key] !== 'boolean') {
+        this.runtime.loadNeedsSave = true
+        state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
@@ -149,22 +148,6 @@ export class LoadedCohortMigrationOperations {
     }
     this.runtime.loadNeedsSave = true
     return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
-  }
-
-  /** The composer's details row is off for new profiles; profiles saved before without a choice keep it. */
-  keepComposerDetailsOnForExistingProfiles(
-    state: PersistedState,
-    savedProfile: unknown
-  ): PersistedState {
-    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      return state
-    }
-    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.nativeChatComposerDetails === 'boolean') {
-      return state
-    }
-    this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, nativeChatComposerDetails: true } }
   }
 
   migrateTelemetry(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
