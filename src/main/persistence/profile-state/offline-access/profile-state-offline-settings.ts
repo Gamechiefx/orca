@@ -133,6 +133,12 @@ export function updateAgentHookSettingsFromProfileState(
   return updateAgentHookSettingsInProfileState(location, enabled)
 }
 
+// The first GUI load would read this file as an existing profile, so seed what a new profile starts with.
+function newOfflineProfileState(): ReturnType<typeof getDefaultPersistedState> {
+  const fresh = getDefaultPersistedState(homedir())
+  return { ...fresh, settings: { ...fresh.settings, nativeChatComposerDetails: false } }
+}
+
 export function assertOfflineProfileStateMutationRuntime(): void {
   if (!isProfileStateSqliteAvailable()) {
     throw new Error(
