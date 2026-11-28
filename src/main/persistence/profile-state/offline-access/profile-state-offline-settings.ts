@@ -133,12 +133,6 @@ export function updateAgentHookSettingsFromProfileState(
   return updateAgentHookSettingsInProfileState(location, enabled)
 }
 
-// The first GUI load would read this file as an existing profile, so seed what a new profile starts with.
-function newOfflineProfileState(): ReturnType<typeof getDefaultPersistedState> {
-  const fresh = getDefaultPersistedState(homedir())
-  return { ...fresh, settings: { ...fresh.settings, nativeChatComposerDetails: false } }
-}
-
 export function assertOfflineProfileStateMutationRuntime(): void {
   if (!isProfileStateSqliteAvailable()) {
     throw new Error(
@@ -212,5 +206,12 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
 /** Seeds what the first load would for a new profile; once saved, a missing key reads as existing. */
 function newOfflineProfileState(): PersistedState {
   const defaults = getDefaultPersistedState(homedir())
-  return { ...defaults, settings: { ...defaults.settings, nativeChatMarkNewMessages: false } }
+  return {
+    ...defaults,
+    settings: {
+      ...defaults.settings,
+      nativeChatMarkNewMessages: false,
+      nativeChatComposerDetails: false
+    }
+  }
 }
