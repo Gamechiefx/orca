@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -107,5 +107,25 @@ describe('composer details default cohort', () => {
     await store.flushAsync()
     await closeTestStores()
     expect(createStore().getSettings().nativeChatComposerDetails).toBe(false)
+  })
+
+  it('starts off for a telemetry-only profile whose first full write is the offline hooks command', () => {
+    // A legacy JSON data file, not SQLite: the offline writer imports it before its hooks write.
+    writeFileSync(
+      dataFile(),
+      JSON.stringify({ settings: { telemetry: { optedIn: true, installId: 'install-1' } } })
+    )
+    updateAgentHookSettingsFromProfileState(
+      {
+        dataFile: dataFile(),
+        databaseFile: profileStateDatabaseFile(testState.dir),
+        profileId: 'persistence-test'
+      },
+      true
+    )
+    const settings = createStore().getSettings()
+    expect(settings.agentStatusHooksEnabled).toBe(true)
+    expect(settings.nativeChatComposerDetails).toBe(false)
+    expect(settings.nativeChatMarkNewMessages).toBe(false)
   })
 })

@@ -20,6 +20,10 @@ import { assertProfileStateCanInitialize } from '../recovery/profile-state-recov
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
+import {
+  isTelemetryOnlyProfile,
+  NEW_PROFILE_OFF_SETTINGS
+} from '../../loading-store/profile-loading/new-profile-cohort'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -126,7 +130,10 @@ export function updateAgentHookSettingsFromProfileState(
     const migrated = migrateProfileStateToSqlite({
       ...location,
       expectedLegacyJson: rawJson,
-      serializedState: rawJson ?? JSON.stringify(newOfflineProfileState())
+      serializedState:
+        rawJson === undefined
+          ? JSON.stringify(newOfflineProfileState())
+          : seedTelemetryOnlyProfile(rawJson)
     })
     migrated.authority.close()
   }
@@ -206,12 +213,25 @@ function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettin
 /** Seeds what the first load would for a new profile; once saved, a missing key reads as existing. */
 function newOfflineProfileState(): PersistedState {
   const defaults = getDefaultPersistedState(homedir())
-  return {
-    ...defaults,
-    settings: {
-      ...defaults.settings,
-      nativeChatMarkNewMessages: false,
-      nativeChatComposerDetails: false
-    }
+  return { ...defaults, settings: { ...defaults.settings, ...newProfileOffSettings() } }
+}
+
+/** A telemetry-only file loads as new; once the hooks write fills its settings in, it would load as existing. */
+function seedTelemetryOnlyProfile(rawJson: string): string {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson)
+  } catch {
+    return rawJson
   }
+  if (!isTelemetryOnlyProfile(parsed)) {
+    return rawJson
+  }
+  return JSON.stringify({ ...parsed, settings: { ...parsed.settings, ...newProfileOffSettings() } })
+}
+
+function newProfileOffSettings(): Partial<
+  Record<(typeof NEW_PROFILE_OFF_SETTINGS)[number], false>
+> {
+  return Object.fromEntries(NEW_PROFILE_OFF_SETTINGS.map((key) => [key, false] as const))
 }

@@ -8,6 +8,7 @@ import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/sett
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { isTelemetryOnlyProfile, NEW_PROFILE_OFF_SETTINGS } from './new-profile-cohort'
 
 type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
 
@@ -36,8 +37,7 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
-    // Why not defaults: writers that spread defaults into saved settings would turn existing profiles off.
-    for (const key of ['nativeChatMarkNewMessages', 'nativeChatComposerDetails'] as const) {
+    for (const key of NEW_PROFILE_OFF_SETTINGS) {
       if (typeof state.settings?.[key] !== 'boolean') {
         this.runtime.loadNeedsSave = true
         state = { ...state, settings: { ...state.settings, [key]: existingProfile } }
@@ -223,18 +223,6 @@ export class LoadedCohortMigrationOperations {
       }
     }
   }
-}
-
-/** Secondary profiles start with only the install's telemetry consent, before their first load. */
-function isTelemetryOnlyProfile(profile: unknown): boolean {
-  const settings = isRecord(profile) ? profile.settings : undefined
-  return (
-    isRecord(profile) &&
-    Object.keys(profile).length === 1 &&
-    isRecord(settings) &&
-    Object.keys(settings).length === 1 &&
-    isRecord(settings.telemetry)
-  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
