@@ -2,6 +2,7 @@ import type React from 'react'
 import { AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function RemoteServerUpdateStatusSegment(): React.JSX.Element | null {
@@ -9,8 +10,11 @@ export function RemoteServerUpdateStatusSegment(): React.JSX.Element | null {
   const entryMap = useAppStore((state) => state.remoteServerUpdates)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const setDialogOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
+  const actionable = useRemoteServerUpdateActionable()
   const entries = [...entryMap.values()]
   const failed = entries.filter((entry) => entry.phase === 'failed').length
+  // The idle segment's call to action is retry, so it counts only failures that can be retried.
+  const retryable = entries.filter((entry) => entry.phase === 'failed' && actionable(entry)).length
   const updated = entries.filter((entry) => entry.phase === 'updated').length
   const updateCohort = entries.filter((entry) =>
     ['queued', 'checking-update', 'downloading', 'restarting', 'updated', 'failed'].includes(
@@ -18,7 +22,7 @@ export function RemoteServerUpdateStatusSegment(): React.JSX.Element | null {
     )
   )
 
-  if (!running && failed === 0 && updated === 0) {
+  if (!running && retryable === 0 && updated === 0) {
     return null
   }
 
@@ -35,13 +39,13 @@ export function RemoteServerUpdateStatusSegment(): React.JSX.Element | null {
           'Remote Orca Server updates are in progress'
         )
       }
-    : failed > 0
+    : retryable > 0
       ? {
           icon: <AlertCircle className="size-3 text-destructive" />,
           label: t(
             'auto.components.status.bar.RemoteServerUpdateStatusSegment.failedCount',
             '{{count}} server updates failed',
-            { count: failed, defaultValue_one: '{{count}} server update failed' }
+            { count: retryable, defaultValue_one: '{{count}} server update failed' }
           ),
           tooltip: t(
             'auto.components.status.bar.RemoteServerUpdateStatusSegment.failedTooltip',
