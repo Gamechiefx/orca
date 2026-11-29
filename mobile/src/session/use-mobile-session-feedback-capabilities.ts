@@ -1,13 +1,10 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { Animated, Easing, Platform } from 'react-native'
+import { MOTION_ROLES } from '../components/motion/sheet-motion-values'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
-
-// A strong ease-out both ways; the presentation turns this fade into a short rise.
-const TOAST_EASING = Easing.bezier(0.23, 1, 0.32, 1)
 
 export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
   const {
@@ -23,9 +20,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     createWarningState,
     setCreateWarningState,
     setToastMessage,
-    toastOpacityRef,
     toastHideTimerRef,
-    toastSeqRef,
     clientRef,
     connStateRef,
     activeSessionTabTypeRef,
@@ -104,33 +99,13 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
       if (!mountedRef.current) {
         return
       }
-      const seq = toastSeqRef.current + 1
-      toastSeqRef.current = seq
       clearToastHideTimer()
       setToastMessage(message)
-      Animated.timing(toastOpacityRef.current, {
-        toValue: 1,
-        duration: 200,
-        easing: TOAST_EASING,
-        useNativeDriver: Platform.OS !== 'web'
-      }).start(({ finished }) => {
-        if (!finished || toastSeqRef.current !== seq) {
-          return
-        }
-        toastHideTimerRef.current = setTimeout(() => {
-          toastHideTimerRef.current = null
-          Animated.timing(toastOpacityRef.current, {
-            toValue: 0,
-            duration: 150,
-            easing: TOAST_EASING,
-            useNativeDriver: Platform.OS !== 'web'
-          }).start((result) => {
-            if (result.finished && toastSeqRef.current === seq) {
-              setToastMessage(null)
-            }
-          })
-        }, durationMs)
-      })
+      // TransientToast plays the rise and the fade; the message holds for durationMs once in.
+      toastHideTimerRef.current = setTimeout(() => {
+        toastHideTimerRef.current = null
+        setToastMessage(null)
+      }, MOTION_ROLES.toastIn.ms + durationMs)
     },
     [clearToastHideTimer]
   )

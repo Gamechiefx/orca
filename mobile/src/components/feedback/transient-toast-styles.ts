@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { spacing, radii } from '../../theme/mobile-theme'
+import { feedback, spacing, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const transientToastStylesSheet = themedStyleSheet((colors) => ({
@@ -27,5 +27,5 @@ export const transientToastStylesSheet = themedStyleSheet((colors) => ({
   withAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   message: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
   action: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-  actionPressed: { opacity: 0.6 }
+  actionPressed: { opacity: feedback.pressedOpacity }
 }))

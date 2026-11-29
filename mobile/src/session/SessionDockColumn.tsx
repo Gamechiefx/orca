@@ -1,5 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { View, StyleSheet } from 'react-native'
+import { GestureDetector } from 'react-native-gesture-handler'
+import Animated from 'react-native-reanimated'
 import { mobilePrSidebarStylesSheet } from '../source-control/review/pull-request/mobile-pr-sidebar-styles'
 import { useMobileDockResize } from './use-mobile-dock-resize'
 import type { SessionDockPanelContentProps } from './SessionDockPanelContent'
@@ -24,12 +26,14 @@ export function SessionDockColumn({
   onRequestClose
 }: Props) {
   const mobilePrSidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
-  const { dockWidth, panHandlers } = useMobileDockResize(availableWidth)
+  const { widthStyle, resizeGesture } = useMobileDockResize(availableWidth)
   return (
-    <View style={[mobilePrSidebarStyles.dockColumn, { width: dockWidth }]}>
+    <Animated.View style={[mobilePrSidebarStyles.dockColumn, widthStyle]}>
       {/* Dedicated drag handle over the dock's left border — a leaf overlay so the
           inner ScrollView can't intercept the gesture on Android. */}
-      <View style={styles.resizeHandle} {...panHandlers} />
+      <GestureDetector gesture={resizeGesture}>
+        <View style={styles.resizeHandle} />
+      </GestureDetector>
       {/* The column frame paints at once; its panel fills in from local disk with no spinner. */}
       <Suspense fallback={null}>
         <SessionDockPanelContent
@@ -40,7 +44,7 @@ export function SessionDockColumn({
           onRequestClose={onRequestClose}
         />
       </Suspense>
-    </View>
+    </Animated.View>
   )
 }
 
