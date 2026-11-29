@@ -12,7 +12,6 @@ import {
 import { Pressable, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
-import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -43,6 +42,7 @@ import { MobileRepoIcon } from '../../components/icons/MobileRepoIcon'
 import { WorktreeAgentList } from '../agent-lineage/presentation/WorktreeAgentList'
 import { WorktreeMetaGlyphs, prStateColor } from './WorktreeMetaGlyphs'
 import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
+import { WORKTREE_ROW_LAYOUT } from './worktree-list-row-layout'
 import { PrStateIcon } from '../../source-control/review/status/PrStateIcon'
 import { WorktreeUnsavedName } from './WorktreeUnsavedName'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
@@ -105,6 +105,8 @@ function WorktreeListRowComponent({
   const now = useNow(30_000, Boolean(view.botWorkspace))
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
+  // Paused (a bot workspace) or read-only: quieter colours, not lower opacity.
+  const quiet = isReadOnly || view.dimmed === true
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -228,176 +230,189 @@ function WorktreeListRowComponent({
     >
       {(guardPress, guardDragRelease) => (
         <Pressable
-          style={({ pressed }) => [
+          style={[
             styles.worktreeRow,
-            indent > 0 && { paddingLeft: spacing.lg + indent },
-            item.isActive && styles.worktreeRowActive,
-            view.dimmed && styles.worktreeRowDimmed,
-            pressed && (item.isActive ? styles.worktreeRowActivePressed : styles.worktreeRowPressed)
+            indent > 0 && { paddingLeft: ROW_PADDING_LEFT + indent },
+            item.isActive && styles.worktreeRowActive
           ]}
           disabled={isReadOnly}
           onPress={guardPress(() => onPress(item))}
           onLongPress={openActions}
           delayLongPress={400}
         >
-          <View style={styles.indicatorCol}>
-            <AgentSpinner status={status} workingMode={item.workingMode} />
-            {item.unread && (
-              <Bell
-                size={10}
-                color={colors.statusAmber}
-                fill={colors.statusAmber}
-                style={styles.unreadBell}
-              />
-            )}
-          </View>
-
-          <View style={styles.worktreeMain}>
-            <View style={styles.worktreeNameRow}>
-              {showHostGlyph && (
-                <View
-                  accessibilityLabel={
-                    hostAccessibilityLabel ||
-                    t('components.worktreeListRow.remoteHost', 'Remote host')
-                  }
-                >
-                  <HostKindIcon hostId={hostId} size={11} />
+          {({ pressed }) => (
+            <>
+              {/* A wash over the opaque row: a swiped-open row must keep hiding the actions under it. */}
+              {pressed ? <View pointerEvents="none" style={styles.worktreeRowPressed} /> : null}
+              <View style={styles.indicatorCol}>
+                <View style={styles.indicatorLine}>
+                  <AgentSpinner status={status} workingMode={item.workingMode} />
                 </View>
-              )}
-              {showRepoChip && (
-                <View
-                  style={styles.repoChip}
-                  accessibilityLabel={t('components.worktreeListRow.project', 'Project {{repo}}', {
-                    repo: item.repo
-                  })}
-                >
-                  <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
-                </View>
-              )}
-              {lineAgent ? (
-                <BotLineAgentLogos
-                  agent={lineAgent}
-                  ringColor={item.isActive ? colors.bgPanel : colors.bgBase}
-                />
-              ) : null}
-              {lineAgent && lineAgent.others > 0 ? (
-                <BotLineAgentMore others={lineAgent.others} needsYou={lineAgent.othersNeedYou} />
-              ) : null}
-              <Text
-                style={[
-                  styles.worktreeName,
-                  item.unread && styles.worktreeNameUnread,
-                  isReadOnly && styles.textReadOnly
-                ]}
-                numberOfLines={1}
-              >
-                {item.displayName || item.repo}
-              </Text>
-              {/* A bot's worker line has no room for PR marks; the desktop drops them there too. */}
-              {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
-                <View style={styles.prBadge}>
-                  <PrStateIcon state={prState} size={10} color={prColor} />
-                  <Text style={[styles.prNumber, { color: prColor }]}>#{item.linkedPR.number}</Text>
-                </View>
-              )}
-              {isFolderWorkspace && !view.botFacts && (
-                <View style={styles.folderBadge}>
-                  <Text style={styles.folderBadgeText}>
-                    {t('components.worktreeListRow.folder', 'Folder')}
-                  </Text>
-                </View>
-              )}
-              <WorktreeMetaGlyphs
-                presence={{
-                  ...getWorktreeMetaGlyphPresence(item, cardDetails),
-                  ...(view.botWorkspace ? { gitLabMR: false } : {})
-                }}
-              />
-              {item.liveTerminalCount > 0 ? (
-                <Text style={styles.terminalCount}>{item.liveTerminalCount}</Text>
-              ) : null}
-            </View>
-            {showMetaRow && (
-              <View style={styles.worktreeMetaRow}>
-                {lineageDepth > 0 && !view.botWorkspace && (
-                  <View style={styles.childBadge}>
-                    <GitBranch size={10} color={colors.textMuted} />
-                    <Text style={styles.childBadgeText}>
-                      {t('components.worktreeListRow.child', 'Child')}
-                    </Text>
-                  </View>
-                )}
-                {showHostBadge ? (
-                  <HostContextPill
-                    hostId={hostId}
-                    label={view.hostContextLabel}
-                    healthLabel={view.hostContextHealthLabel}
-                  />
-                ) : null}
-                {/* Show repo identity only outside grouping/title-chip cases; Folder fallback matches desktop. */}
-                {showRepoInMetaRow && (
-                  <>
-                    <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
-                    <Text style={styles.repoName} numberOfLines={1}>
-                      {item.repo}
-                    </Text>
-                  </>
-                )}
-                {cardDetails.identity && (
-                  <Text style={styles.branchName} numberOfLines={1}>
-                    {metaText}
-                  </Text>
+                {item.unread && (
+                  <Bell size={10} color={colors.statusAmber} fill={colors.statusAmber} />
                 )}
               </View>
-            )}
-            {unsavedName ? <WorktreeUnsavedName name={unsavedName} /> : null}
-            {/* Match desktop agent activity only; plain terminal shell-output tails stay hidden. */}
-            {!view.botWorkspace &&
-            cardDetails.inlineAgents &&
-            item.agents &&
-            item.agents.length > 0 ? (
-              <WorktreeAgentList
-                agents={item.agents}
-                unvisited={item.unread}
-                statusLive={statusLive}
-                isReadOnly={isReadOnly}
-                onAgentPress={
-                  onAgentPress
-                    ? (paneKey) => guardPress(() => onAgentPress(item, paneKey))()
-                    : undefined
-                }
-                onAgentLongPress={openActions}
-                fullList={agentActivityDisplayMode === 'full'}
-              />
-            ) : null}
-            {count > 0 && onToggleLineage ? (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.lineageToggle,
-                  pressed && styles.lineageTogglePressed
-                ]}
-                hitSlop={LINEAGE_TOGGLE_HIT_SLOP}
-                onPress={(event) => {
-                  event.stopPropagation()
-                  guardDragRelease(() => onToggleLineage({ row: item, view }))()
-                }}
-              >
-                {view.lineageCollapsed ? (
-                  <ChevronRight size={12} color={colors.textSecondary} />
-                ) : (
-                  <ChevronDown size={12} color={colors.textSecondary} />
+
+              <View style={styles.worktreeMain}>
+                <View style={styles.worktreeNameRow}>
+                  {showHostGlyph && (
+                    <View
+                      accessibilityLabel={
+                        hostAccessibilityLabel ||
+                        t('components.worktreeListRow.remoteHost', 'Remote host')
+                      }
+                    >
+                      <HostKindIcon hostId={hostId} size={11} />
+                    </View>
+                  )}
+                  {showRepoChip && (
+                    <View
+                      style={styles.repoChip}
+                      accessibilityLabel={t(
+                        'components.worktreeListRow.project',
+                        'Project {{repo}}',
+                        {
+                          repo: item.repo
+                        }
+                      )}
+                    >
+                      <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
+                    </View>
+                  )}
+                  {lineAgent ? (
+                    <BotLineAgentLogos
+                      agent={lineAgent}
+                      ringColor={item.isActive ? colors.bgPanel : colors.bgBase}
+                    />
+                  ) : null}
+                  {lineAgent && lineAgent.others > 0 ? (
+                    <BotLineAgentMore
+                      others={lineAgent.others}
+                      needsYou={lineAgent.othersNeedYou}
+                    />
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.worktreeName,
+                      item.unread && styles.worktreeNameUnread,
+                      quiet && styles.worktreeNameQuiet
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.displayName || item.repo}
+                  </Text>
+                  {/* A bot's worker line has no room for PR marks; the desktop drops them there too. */}
+                  {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
+                    <View style={styles.prBadge}>
+                      <PrStateIcon state={prState} size={10} color={prColor} />
+                      <Text style={[styles.prNumber, { color: prColor }]}>
+                        #{item.linkedPR.number}
+                      </Text>
+                    </View>
+                  )}
+                  {isFolderWorkspace && !view.botFacts && (
+                    <View style={styles.folderBadge}>
+                      <Text style={styles.folderBadgeText}>
+                        {t('components.worktreeListRow.folder', 'Folder')}
+                      </Text>
+                    </View>
+                  )}
+                  <WorktreeMetaGlyphs
+                    presence={{
+                      ...getWorktreeMetaGlyphPresence(item, cardDetails),
+                      ...(view.botWorkspace ? { gitLabMR: false } : {})
+                    }}
+                  />
+                  {item.liveTerminalCount > 0 ? (
+                    <Text style={styles.terminalCount}>{item.liveTerminalCount}</Text>
+                  ) : null}
+                </View>
+                {showMetaRow && (
+                  <View style={styles.worktreeMetaRow}>
+                    {lineageDepth > 0 && !view.botWorkspace && (
+                      <View style={styles.childBadge}>
+                        <GitBranch size={10} color={colors.textMuted} />
+                        <Text style={styles.childBadgeText}>
+                          {t('components.worktreeListRow.child', 'Child')}
+                        </Text>
+                      </View>
+                    )}
+                    {showHostBadge ? (
+                      <HostContextPill
+                        hostId={hostId}
+                        label={view.hostContextLabel}
+                        healthLabel={view.hostContextHealthLabel}
+                      />
+                    ) : null}
+                    {/* Show repo identity only outside grouping/title-chip cases; Folder fallback matches desktop. */}
+                    {showRepoInMetaRow && (
+                      <>
+                        <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
+                        <Text style={styles.repoName} numberOfLines={1}>
+                          {item.repo}
+                        </Text>
+                      </>
+                    )}
+                    {cardDetails.identity && (
+                      <Text
+                        style={[styles.branchName, quiet && styles.subtitleQuiet]}
+                        numberOfLines={1}
+                      >
+                        {metaText}
+                      </Text>
+                    )}
+                  </View>
                 )}
-                <GitBranch size={12} color={colors.textSecondary} />
-                <Text style={styles.lineageToggleText}>
-                  {count === 1
-                    ? t('components.worktreeListRow.children_one', '{{count}} child', { count })
-                    : t('components.worktreeListRow.children_other', '{{count}} children', {
-                        count
-                      })}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
+                {unsavedName ? <WorktreeUnsavedName name={unsavedName} /> : null}
+                {/* Match desktop agent activity only; plain terminal shell-output tails stay hidden. */}
+                {!view.botWorkspace &&
+                cardDetails.inlineAgents &&
+                item.agents &&
+                item.agents.length > 0 ? (
+                  <WorktreeAgentList
+                    agents={item.agents}
+                    unvisited={item.unread}
+                    statusLive={statusLive}
+                    isReadOnly={isReadOnly}
+                    onAgentPress={
+                      onAgentPress
+                        ? (paneKey) => guardPress(() => onAgentPress(item, paneKey))()
+                        : undefined
+                    }
+                    onAgentLongPress={openActions}
+                    fullList={agentActivityDisplayMode === 'full'}
+                  />
+                ) : null}
+                {count > 0 && onToggleLineage ? (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.lineageToggle,
+                      pressed && styles.lineageTogglePressed
+                    ]}
+                    hitSlop={LINEAGE_TOGGLE_HIT_SLOP}
+                    onPress={(event) => {
+                      event.stopPropagation()
+                      guardDragRelease(() => onToggleLineage({ row: item, view }))()
+                    }}
+                  >
+                    {view.lineageCollapsed ? (
+                      <ChevronRight size={12} color={colors.textSecondary} />
+                    ) : (
+                      <ChevronDown size={12} color={colors.textSecondary} />
+                    )}
+                    <GitBranch size={12} color={colors.textSecondary} />
+                    <Text style={styles.lineageToggleText}>
+                      {count === 1
+                        ? t('components.worktreeListRow.children_one', '{{count}} child', { count })
+                        : t('components.worktreeListRow.children_other', '{{count}} children', {
+                            count
+                          })}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </>
+          )}
         </Pressable>
       )}
     </SwipeRowActions>
@@ -407,4 +422,6 @@ function WorktreeListRowComponent({
 export const WorktreeListRow = memo(WorktreeListRowComponent, areStructurallyEqual)
 
 // Grows the 20 pt pill to a 44 pt target without pushing the row apart.
+const ROW_PADDING_LEFT = WORKTREE_ROW_LAYOUT.indicatorInset - WORKTREE_ROW_LAYOUT.accentWidth
+
 const LINEAGE_TOGGLE_HIT_SLOP = { top: 12, bottom: 12, left: 8, right: 8 } as const

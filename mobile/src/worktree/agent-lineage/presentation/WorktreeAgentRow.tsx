@@ -8,7 +8,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { Pressable, Text, View } from 'react-native'
 import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import { spacing, pressedStyle } from '../../../theme/mobile-theme'
+import { spacing, pressedStyle, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import {
@@ -145,16 +145,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: 3
   },
   label: {
+    ...type.rowSubtitle,
     flex: 1,
-    fontSize: 11,
-    color: colors.textMuted
+    color: colors.textSecondary
   },
   labelUnvisited: {
     color: colors.textPrimary,
     fontWeight: '600'
   },
   time: {
-    fontSize: 10,
+    ...type.meta,
     color: colors.textMuted
   }
 }))

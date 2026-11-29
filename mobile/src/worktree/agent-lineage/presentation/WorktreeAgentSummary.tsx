@@ -1,7 +1,7 @@
 import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { RuntimeWorktreeAgentRow } from '../../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { radii, spacing } from '../../../theme/mobile-theme'
+import { radii, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { agentDotState } from '../agent-row-display'
@@ -96,10 +96,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   expandedLabel: {
     flex: 1,
+    ...type.rowSubtitle,
     paddingLeft: spacing.xs,
-    fontSize: 11,
-    fontWeight: '500',
-    color: colors.textMuted
+    color: colors.textSecondary
   },
   agentIcons: {
     flex: 1,
@@ -118,7 +117,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgPanel
   },
   hiddenCount: {
-    fontSize: 10,
+    ...type.meta,
     color: colors.textMuted
   }
 }))
