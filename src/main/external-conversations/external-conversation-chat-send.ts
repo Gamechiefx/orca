@@ -12,12 +12,20 @@ import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
 import {
   carriedFields,
+  type CarriedMessages,
   NOTHING_CARRIED,
-  readCarriedMessages,
-  type CarriedMessages
+  readCarriedMessages
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
+import type { ConnectorImage, EarlierImageSpace } from './connector-asker-images'
+import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
+
+export type PreparedConnectorCarry = {
+  sessionId: string
+  messages: CarriedMessages
+  space: EarlierImageSpace
+}
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
  *  labelled with who asked, where and what came before; the chat shows the message alone. Its
@@ -32,7 +40,8 @@ export async function deliverToChat(
     signal: AbortSignal
     admitted?: () => (() => void) | void
     deliveryId?: string
-    images?: readonly string[]
+    images?: readonly ConnectorImage[]
+    preparedCarry?: PreparedConnectorCarry
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -42,6 +51,9 @@ export async function deliverToChat(
   if (!chat.deps.store.getConversation(link.sessionId)) {
     return refused(CHAT_GONE_REFUSAL)
   }
+  const images = delivery.images ?? []
+  const direct = images.filter((image) => !image.earlier)
+  const expired = () => delivery.imagePreparation && delivery.imagePreparation.msLeft() <= 0
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
@@ -54,16 +66,24 @@ export async function deliverToChat(
   try {
     // A carried card that changed since it was read (a Retry, an edit) refuses the send: read again.
     for (let attempt = 1; ; attempt += 1) {
+      const prepared =
+        attempt === 1 && delivery.preparedCarry?.sessionId === link.sessionId
+          ? delivery.preparedCarry
+          : undefined
       const carried =
-        link.bot && attempt <= CARRY_READS
-          ? await readCarriedMessages(
-              chat,
-              link,
-              delivery.reply?.account,
-              delivery.images?.length ?? 0
-            )
-          : NOTHING_CARRIED
-      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
+        prepared?.messages ??
+        (link.bot && attempt <= CARRY_READS
+          ? await readCarriedMessages(chat, link, delivery.reply?.account, direct.length)
+          : NOTHING_CARRIED)
+      const attachments = delivery.imagePreparation
+        ? attachedImages(link.agent, images, direct, carried, prepared?.space)
+        : { images, positions: undefined }
+      if (delivery.signal.aborted || expired()) {
+        return refused(
+          delivery.signal.aborted ? refusalOf(delivery.signal) : 'conversation_cancelled'
+        )
+      }
+      const outcome = await sendConnectorTurn(chat, link, delivery, carried, attachments, admit)
       if (
         outcome.kind === 'refused' &&
         carried.cards.length > 0 &&
@@ -102,16 +122,49 @@ export async function deliverToChat(
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
+function attachedImages(
+  agent: string,
+  images: readonly ConnectorImage[],
+  direct: readonly ConnectorImage[],
+  carried: CarriedMessages,
+  space: EarlierImageSpace | undefined
+) {
+  const carriedCount = carried.blocks.filter(({ type }) => type === 'image-ref').length
+  // A superseded carry takes the existing recovery path. Its new prefix has no measured byte budget.
+  const candidates = space || carriedCount === 0 ? images : direct
+  let bytes = 0
+  const selected =
+    agent === 'pi'
+      ? candidates.filter((image) => {
+          const used = bytes + (image.earlier ? (space?.bytes ?? 0) : 0)
+          if (
+            image.bytes > PI_UNSHRUNK_IMAGE_LIMITS.image ||
+            used + image.bytes > PI_UNSHRUNK_IMAGE_LIMITS.total
+          ) {
+            return false
+          }
+          bytes += image.bytes
+          return true
+        })
+      : candidates
+  const positions = new Map(space?.positions)
+  for (const [index, image] of selected.entries()) {
+    positions.set(image.fileId, carriedCount + index + 1)
+  }
+  return { images: selected, positions }
+}
+
 function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
+  attachments: { images: readonly ConnectorImage[]; positions?: ReadonlyMap<string, number> },
   admit: () => void
 ) {
   const { asker, note, signal } = delivery
   const text = asker
-    ? connectorAskerPrompt(link.source, asker, note, delivery)
+    ? connectorAskerPrompt(link.source, asker, note, delivery, attachments.positions)
     : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
@@ -132,7 +185,7 @@ function sendConnectorTurn(
         blocks: [
           ...carried.blocks,
           { type: 'text', text },
-          ...(delivery.images ?? []).map((path) => ({ type: 'image-ref' as const, path }))
+          ...attachments.images.map(({ path }) => ({ type: 'image-ref' as const, path }))
         ],
         // An event no one asked through is the connector's too, so the turn finds its conversation;
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
@@ -168,6 +221,9 @@ function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (delivery.imagePreparation && delivery.imagePreparation.msLeft() <= 0) {
+          throw new Error('conversation_cancelled')
         }
         admit()
       }

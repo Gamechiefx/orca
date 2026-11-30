@@ -66,7 +66,7 @@ it('fetches images from carried follow-up messages using each follow-up messageR
     })
   })
 
-  const paths = await fetchImages({
+  const images = await fetchImages({
     botId: 'bot-1',
     conversation: CONVERSATION,
     asker: asker('see first\n[image: one.png, file F1]', 'slack:T1:C1:1.0'),
@@ -79,7 +79,7 @@ it('fetches images from carried follow-up messages using each follow-up messageR
     { ref: 'slack:T1:C1:1.0', fileId: 'F1' },
     { ref: 'slack:T1:C1:2.0', fileId: 'F2' }
   ])
-  expect(paths).toEqual(['/store/F1.png', '/store/F2.png'])
+  expect(images.map(({ path }) => path)).toEqual(['/store/F1.png', '/store/F2.png'])
 })
 
 it('rejects non-RIFF WEBP and truncated GIF signatures that Pi rejects', () => {
@@ -124,7 +124,7 @@ it('keeps auto-attached Pi images within Pi unshrunk limits so preparePiRpcPromp
     })
   })
 
-  const paths = await fetchImages({
+  const images = await fetchImages({
     botId: 'bot-1',
     conversation: CONVERSATION,
     asker: asker(
@@ -135,6 +135,7 @@ it('keeps auto-attached Pi images within Pi unshrunk limits so preparePiRpcPromp
     signal: new AbortController().signal
   })
 
+  const paths = images.map(({ path }) => path)
   // F1 exceeds per-image limit; F3 would exceed total unshrunk limit; F2 + F4 fit.
   expect(paths).toEqual([join(dir, 'F2.png'), join(dir, 'F4.png')])
   const prompt = await preparePiRpcPrompt(

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_PATHS,
+  cloudConversation,
   ConnectorPollResponse,
   type ConnectorCloudFeature,
   type ConnectorEvent
@@ -26,6 +27,7 @@ import { ConnectorOutboxSender } from './connector-outbox'
 import { ConnectorEventRequests } from './connector-event-requests'
 import { ConnectorClientSnapshots, type ConnectorClientHello } from './connector-snapshot-trace'
 import { ConnectorWakePolls } from './connector-wake-channel'
+import { postConnectorAction } from './connector-actions'
 
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
@@ -87,6 +89,26 @@ export class ConnectorPollClient {
       helloRev,
       random: this.random,
       signal: this.stopped.signal,
+      imageReader: () =>
+        this.features?.has('files.direct' satisfies ConnectorCloudFeature)
+          ? {
+              signal: this.stopped.signal,
+              read: ({ botId, ref, fileId, conversation }, signal) => {
+                const about = cloudConversation(conversation)
+                return postConnectorAction(
+                  this.transport,
+                  {
+                    botId,
+                    verb: 'read',
+                    ref,
+                    args: { download: fileId, stream: true },
+                    ...(about ? { conversation: about } : {})
+                  },
+                  signal
+                )
+              }
+            }
+          : undefined,
       outbox: () => options.events.replyAccount(),
       onUnblocked: () => this.wake.requestPoll()
     })

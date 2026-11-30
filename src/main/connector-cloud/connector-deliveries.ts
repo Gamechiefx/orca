@@ -17,6 +17,10 @@ import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { TurnAutomations } from './connector-turn-automations'
 import { recordedInTurn } from './connector-delivery-automations'
+import {
+  hasEarlierImages,
+  type ConnectorImagePreparation
+} from '../external-conversations/connector-asker-images'
 
 export type DispatchedDelivery = {
   deliveryId: string
@@ -24,6 +28,7 @@ export type DispatchedDelivery = {
   done: Promise<ConnectorDeliveryResult>
   /** Confirm pickup only after the delivery's admission is known. */
   waitForAdmission?: true
+  preparingImages?: true
   /** Held by a thread's mute: whether it went on carrying its batch's later sends, once decided. */
   carriedLater?: Promise<boolean>
 }
@@ -116,7 +121,8 @@ export function dispatchDelivery(
   msLeft: (expiresAt: number) => number,
   later: readonly SendDelivery[] = [],
   outboxAccount: string | null = null,
-  carriedBefore?: Promise<boolean>
+  carriedBefore?: Promise<boolean>,
+  imageReader?: Omit<ConnectorImagePreparation, 'msLeft'>
 ): DispatchedDelivery | null {
   const parsed = ConnectorDelivery.safeParse(raw)
   if (!parsed.success) {
@@ -178,6 +184,12 @@ export function dispatchDelivery(
   if (delivery.kind === 'start' && !startTarget) {
     return refuse(deliveryId, { outcome: 'unsupported' })
   }
+  const imagePreparation =
+    imageReader &&
+    (delivery.kind === 'start' || delivery.kind === 'send') &&
+    hasEarlierImages(delivery.conversation.source, delivery.asker)
+      ? { ...imageReader, msLeft: () => msLeft(delivery.expiresAt) }
+      : undefined
   if (delivery.kind === 'send') {
     const heldByMute = seam.receipts.heldByMute(delivery.conversation, deliveryId, [delivery.text])
     if (heldByMute) {
@@ -219,14 +231,30 @@ export function dispatchDelivery(
           if (result !== 'send') {
             return result
           }
-          const sent = dispatchDelivery(seam, host, alone, delivery, msLeft, later, outboxAccount)
+          const sent = dispatchDelivery(
+            seam,
+            host,
+            alone,
+            delivery,
+            msLeft,
+            later,
+            outboxAccount,
+            undefined,
+            imageReader
+          )
           carried(sent?.received === true)
           return sent ? await sent.done : { outcome: 'unsupported' }
         } finally {
           carried(false)
         }
       })
-      return { deliveryId, received: false, done, carriedLater }
+      return {
+        deliveryId,
+        received: false,
+        done,
+        carriedLater,
+        ...(imagePreparation ? { preparingImages: true as const } : {})
+      }
     }
   }
   const key = delivery.conversation
@@ -246,6 +274,7 @@ export function dispatchDelivery(
         target,
         prompt,
         ...(asker ? { asker } : {}),
+        ...(imagePreparation ? { imagePreparation } : {}),
         ...deliveryNote(delivery, inTurn, thread),
         ...sentTiming(delivery, msLeft),
         ...together,
@@ -266,6 +295,7 @@ export function dispatchDelivery(
       const message = {
         text,
         ...(asker ? { asker } : {}),
+        ...(imagePreparation ? { imagePreparation } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
         ...deliveryNote(delivery, inTurn),
         ...sentTiming(delivery, msLeft),
@@ -295,6 +325,7 @@ export function dispatchDelivery(
       break
   }
   const waitForAdmission =
+    imagePreparation ||
     (outboxAccount && (delivery.kind === 'start' || delivery.kind === 'send')) ||
     // A saved start can replay a muted outcome even when the reply outbox is off.
     (delivery.kind === 'start' && knownRequest)
@@ -302,6 +333,7 @@ export function dispatchDelivery(
     deliveryId,
     received: true,
     done,
+    ...(imagePreparation ? { preparingImages: true as const } : {}),
     ...(waitForAdmission ? { waitForAdmission: true as const } : {})
   }
 }

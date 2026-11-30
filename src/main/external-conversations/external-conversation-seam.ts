@@ -2,6 +2,7 @@ import type {
   ConnectorAsker,
   ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
+import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
@@ -12,7 +13,7 @@ import {
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
 import { chatPromptFacts } from './external-conversation-chat-prompts'
-import { botChatFor } from './external-conversation-bots'
+import { botChatFor, linkedBotChat } from './external-conversation-bots'
 import {
   ChatDeliveries,
   linkedChat,
@@ -20,7 +21,7 @@ import {
 } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
-import { ConversationChain, type QueuedWork } from './external-conversation-chain'
+import { ConversationChain, refusalOf, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
@@ -49,9 +50,15 @@ import {
   type Delivery
 } from './external-conversation-types'
 
-import { fetchAskerImages } from './connector-asker-images'
+import { fetchAskerImages, type ConnectorImage } from './connector-asker-images'
+import { reservedCarriedImages } from './connector-carried-images'
+import type { PreparedConnectorCarry } from './external-conversation-chat-send'
+import { readCarriedMessages } from './external-conversation-returned-carry'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
+
+type ImageDestination = Parameters<typeof fetchAskerImages>[1] & { sessionId?: string }
+type PreparedImages = { images: readonly ConnectorImage[]; carry?: PreparedConnectorCarry }
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
 export class ExternalConversationSeam {
@@ -198,21 +205,24 @@ export class ExternalConversationSeam {
     input: ConnectorStartInput
   ): Promise<ConversationStart> {
     const { agent, target, prompt, ...message } = input
-    const initial = await this.deps.receipts.run(
+    const request = { ...message, text: prompt, deliveryId }
+    const initial = await this.runRequest(
+      host,
       key,
       deliveryId,
       'connector.start',
       [agent, target, prompt],
-      () =>
-        this.chain.enqueue(conversationId(key), async (signal) => {
-          if (!isBotAgent(agent)) {
-            return refused('unsupported_agent')
-          }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target)
-          return 'outcome' in chat
-            ? chat
-            : this.deliverToChat(host, key, chat, { ...message, text: prompt, deliveryId }, signal)
-        })
+      request,
+      () => (isBotAgent(agent) ? this.imageDestination(host, key, target) : undefined),
+      async (signal, prepared) => {
+        if (!isBotAgent(agent)) {
+          return refused('unsupported_agent')
+        }
+        const chat = await botChatFor(this.deps.store, host.bots, key, target)
+        return 'outcome' in chat
+          ? chat
+          : this.deliverToChat(host, key, chat, request, signal, prepared)
+      }
     )
     return { conversation: key, initial }
   }
@@ -224,20 +234,114 @@ export class ExternalConversationSeam {
     message: ConnectorMessage
   ): Promise<Delivery> {
     const id = conversationId(key)
-    return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () => {
-      const queued = findLink(this.deps.store, key)
-      if (queued) {
-        this.linked.set(id, { key, worktreeId: queued.workspace.worktreeId })
-      }
-      return this.chain.enqueue(id, async (signal) => {
+    const queued = findLink(this.deps.store, key)
+    if (queued) {
+      this.linked.set(id, { key, worktreeId: queued.workspace.worktreeId })
+    }
+    let preparingLink: LinkedConversation | null = null
+    return this.runRequest(
+      host,
+      key,
+      deliveryId,
+      'connector.send',
+      [message.text],
+      message,
+      () => {
+        preparingLink = findLink(this.deps.store, key)
+        return this.imageDestination(host, key, preparingLink?.link.bot)
+      },
+      async (signal, prepared) => {
         const linked = findLink(this.deps.store, key)
         if (!linked) {
+          if (preparingLink) {
+            return this.goneChats.settle(key, refused(CHAT_GONE_REFUSAL))
+          }
           throw new Error('external_conversation_not_found')
         }
-        const delivered = await this.deliver(host, key, linked, { ...message, deliveryId }, signal)
+        const delivered = await this.deliver(
+          host,
+          key,
+          linked,
+          { ...message, deliveryId },
+          signal,
+          prepared
+        )
         return this.goneChats.settle(key, delivered)
-      })
+      }
+    )
+  }
+
+  private runRequest(
+    host: ExternalConversationHost,
+    key: ConversationKey,
+    deliveryId: string,
+    method: 'connector.start' | 'connector.send',
+    payload: unknown,
+    message: ConnectorMessage,
+    destination: () => ImageDestination | undefined,
+    deliver: (signal: AbortSignal, prepared?: PreparedImages) => Promise<Delivery>
+  ): Promise<Delivery> {
+    const { receipts, askerImages } = this.deps
+    const id = conversationId(key)
+    const preparation = message.imagePreparation
+    if (!preparation || !askerImages || receipts.known(key, deliveryId)) {
+      return receipts.run(key, deliveryId, method, payload, () => this.chain.enqueue(id, deliver))
+    }
+
+    // Hold the conversation's sequence, but don't create a durable receipt or a chat while a
+    // download is still preparing. After a quit during that work the cloud may send it again.
+    return this.chain.enqueue(id, async (lane) => {
+      const signal = AbortSignal.any([lane, preparation.signal])
+      if (signal.aborted) {
+        return refused(refusalOf(signal))
+      }
+      if (!receipts.admits(key, deliveryId, method)) {
+        return refused('delivery_backlog_full')
+      }
+      const target = receipts.known(key, deliveryId) ? undefined : destination()
+      let carry: PreparedConnectorCarry | undefined
+      const images = target
+        ? await fetchAskerImages(askerImages, target, key, message, signal, {
+            preparation,
+            earlierSpace: async (direct, bounded) => {
+              const sessionId = target.sessionId
+              const chat = sessionId ? await host.chat?.ensure() : null
+              const messages =
+                chat && sessionId
+                  ? await readCarriedMessages(
+                      chat,
+                      { ...key, sessionId },
+                      message.reply?.account,
+                      direct.length
+                    )
+                  : null
+              const space = await reservedCarriedImages(messages?.blocks ?? [], bounded)
+              if (sessionId && messages && !bounded.aborted) {
+                carry = { sessionId, messages, space }
+              }
+              return space
+            }
+          })
+        : undefined
+      if (signal.aborted || preparation.msLeft() <= 0) {
+        return refused(signal.aborted ? refusalOf(signal) : 'conversation_cancelled')
+      }
+      const prepared = images ? { images, carry } : undefined
+      return receipts.run(key, deliveryId, method, payload, () => deliver(signal, prepared))
     })
+  }
+
+  private imageDestination(
+    host: ExternalConversationHost,
+    key: ConversationKey,
+    bot: LinkableChat['bot']
+  ): ImageDestination | undefined {
+    if (!bot || !host.bots || host.bots.refusal(bot.botId)) {
+      return undefined
+    }
+    const linked = linkedBotChat(this.deps.store, key, bot)
+    const agent = linked?.agent ?? host.bots.agent?.(bot.botId)
+    return agent ? { agent, bot, sessionId: linked?.sessionId } : undefined
   }
 
   /** Its delivery receipts: what an earlier process's received delivery came to (never run again),
@@ -304,15 +408,21 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     chat: LinkableChat,
     message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
+    signal: AbortSignal,
+    prepared?: PreparedImages
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
+    const images =
+      prepared?.images ??
+      (await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, {
+        directOnly: true
+      }))
     const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
       ...message,
       signal,
-      ...(images.length > 0 ? { images } : {})
+      ...(images.length > 0 ? { images } : {}),
+      ...(prepared?.carry ? { preparedCarry: prepared.carry } : {})
     })
     // Its outbox row may have committed even when the send was then rejected: watch from now on.
     if (message.reply) {
@@ -333,7 +443,8 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     { workspace, link }: LinkedConversation,
     message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
+    signal: AbortSignal,
+    prepared?: PreparedImages
   ): Promise<Delivery> {
     const chat = link.bot
       ? await botChatFor(this.deps.store, host.bots, key, link.bot)
@@ -341,6 +452,6 @@ export class ExternalConversationSeam {
     return 'outcome' in chat
       ? chat
       : ((await resumeRefusal(message, host.chat, chat.sessionId, { workspace, link })) ??
-          this.deliverToChat(host, key, chat, message, signal))
+          this.deliverToChat(host, key, chat, message, signal, prepared))
   }
 }

@@ -88,19 +88,34 @@ export function dispatchBatch(
   machine: DispatchMachine,
   batch: readonly [RequestDelivery, ...SendDelivery[]],
   msLeft: (expiresAt: number) => number,
-  outboxAccount: string | null = null
+  outboxAccount: string | null = null,
+  imageReader?: Parameters<typeof dispatchDelivery>[8]
 ): DispatchedDelivery[] {
   const [head, ...rest] = batch
   const late = rest.filter(
     (delivery) => msLeft(delivery.expiresAt) < CONNECTOR_CLIENT_LIMITS.minDeadlineLeftMs
   )
   const later = rest.filter((delivery) => !late.includes(delivery))
-  const first = dispatchDelivery(seam, host, machine, head, msLeft, later, outboxAccount)
+  const first = dispatchDelivery(
+    seam,
+    host,
+    machine,
+    head,
+    msLeft,
+    later,
+    outboxAccount,
+    undefined,
+    imageReader
+  )
   if (!first) {
     return late.map((delivery) => refuse(delivery.deliveryId, { outcome: 'expired' }))
   }
-  const carriedBy = (done: Promise<ConnectorDeliveryResult>) => (delivery: SendDelivery) =>
-    seam.receipts.carried(delivery.conversation, delivery.deliveryId, delivery.text, done)
+  const carriedBy = (done: Promise<ConnectorDeliveryResult>) => (delivery: SendDelivery) => {
+    const record = () =>
+      seam.receipts.carried(delivery.conversation, delivery.deliveryId, delivery.text, done)
+    // A quit during staging leaves the head and its follow-ups available for redelivery.
+    return first.preparingImages ? done.then(record) : record()
+  }
   const [next, ...after] = later
   // `carrier`: the turn of the first send so far that went on, carrying the rest; null for none.
   type Turn = { done: Promise<ConnectorDeliveryResult> } | null
@@ -115,7 +130,8 @@ export function dispatchBatch(
         msLeft,
         later.slice(index + 1),
         outboxAccount,
-        before.then((turn) => turn !== null)
+        before.then((turn) => turn !== null),
+        imageReader
       )
       const ownCarries = own?.carriedLater ?? Promise.resolve(false)
       carrier = Promise.all([before, ownCarries]).then(
@@ -145,7 +161,7 @@ export function dispatchBatch(
         }))
       : // Refused before the seam (expired, unsupported): the later ones go on as their own batch.
         next
-        ? dispatchBatch(seam, host, machine, [next, ...after], msLeft, outboxAccount)
+        ? dispatchBatch(seam, host, machine, [next, ...after], msLeft, outboxAccount, imageReader)
         : []
   return [
     first,

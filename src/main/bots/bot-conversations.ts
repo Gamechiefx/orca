@@ -21,6 +21,7 @@ export function botConversations(deps: {
 }): ConversationBots {
   const find = (botId: string) => deps.bots.list().find((entry) => entry.id === botId)
   return {
+    agent: (botId) => find(botId)?.agent,
     refusal: (botId) => {
       // Bots off: the hello lists none, and a message already in flight finds none either.
       const bot = deps.bots.enabled() ? find(botId) : undefined

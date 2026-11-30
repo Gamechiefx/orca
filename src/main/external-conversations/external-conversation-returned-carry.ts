@@ -10,6 +10,7 @@ import type { AgentJournalCarriedCard } from '../../shared/agent-session/journal
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../shared/agent-session/agent-session-attachments'
 import { connectorSentLine } from '../../shared/connector-asker-prompt'
+import { shiftConnectorImagePositions } from '../../shared/connector-attachment-positions'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureKind
@@ -96,6 +97,7 @@ export function carriedMessages(
   if (carried.length === 0) {
     return NOTHING_CARRIED
   }
+  let offset = 0
   return {
     blocks: carried.flatMap(({ card, submittedAt }) => {
       const sent =
@@ -104,16 +106,21 @@ export function carriedMessages(
           : connectorSentLine({ askedAt: submittedAt, waitedMs: now - submittedAt }, true)
       // On its own words: a card that carried earlier ones holds their lines before its last text.
       const own = card.body.blocks.findLastIndex((block) => block.type === 'text')
-      if (!sent) {
-        return card.body.blocks
-      }
-      return own === -1
-        ? [{ type: 'text' as const, text: sent }, ...card.body.blocks]
-        : card.body.blocks.map((block, index) =>
-            index === own && block.type === 'text'
-              ? { ...block, text: `${sent}\n${block.text}` }
-              : block
-          )
+      let images = 0
+      const blocks = card.body.blocks.map((block, index) => {
+        if (block.type === 'image-ref') {
+          images += 1
+        }
+        if (block.type !== 'text' || bodyIsNotSlackConnector(card.body)) {
+          return block.type === 'text' && index === own && sent
+            ? { ...block, text: `${sent}\n${block.text}` }
+            : block
+        }
+        const text = shiftConnectorImagePositions(block.text, offset)
+        return { ...block, text: index === own && sent ? `${sent}\n${text}` : text }
+      })
+      offset += images
+      return own === -1 && sent ? [{ type: 'text' as const, text: sent }, ...blocks] : blocks
     }),
     cards: carried.map(({ card }) => ({
       messageId: card.messageId,
@@ -138,6 +145,10 @@ export function carriedMessages(
       ])
     )
   }
+}
+
+function bodyIsNotSlackConnector(body: AgentJournalMessageItem): boolean {
+  return body.origin !== 'connector' || body.connectorConversation?.source !== 'slack'
 }
 
 // A chain of failed starts carries its askers again each time; one stamp per sender keeps it linear.
