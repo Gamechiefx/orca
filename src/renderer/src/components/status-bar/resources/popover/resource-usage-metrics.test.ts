@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { formatCpu, formatMemoryCompact } from './resource-usage-metrics'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
+import type { Translate } from '@/i18n/use-translate'
 
 const MB = 1024 * 1024
 const GB = 1024 * MB
@@ -39,7 +40,7 @@ it('shows CPU as whole percents, with <1% for small non-zero samples', () => {
 })
 
 it('gives only a bare home-path project the localized home-folder label', () => {
-  const t = ((key: string) => `<${key}>`) as Parameters<typeof resourceProjectGroupLabel>[1]
+  const t: Translate = (key) => `<${key}>`
   expect(resourceProjectGroupLabel('~', t)).toBe('<resourceManager.homeFolder>')
   expect(resourceProjectGroupLabel(' ~ ', t)).toBe('<resourceManager.homeFolder>')
   expect(resourceProjectGroupLabel('~/work', t)).toBe('~/work')

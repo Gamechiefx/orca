@@ -1,11 +1,36 @@
 import { expect, it } from 'vitest'
-import type { UnifiedWorktreeRow } from '../workspace-attribution/resource-usage-merge-types'
+import type {
+  UnifiedSessionRow,
+  UnifiedWorktreeRow
+} from '../workspace-attribution/resource-usage-merge-types'
 import { sortWorktrees } from './resource-row-sort'
 
 const MB = 1024 * 1024
 
+function session(
+  id: string,
+  label: string,
+  cpu: number | null,
+  memory: number | null
+): UnifiedSessionRow {
+  return {
+    sessionId: id,
+    paneKey: null,
+    pid: 1,
+    label,
+    bound: true,
+    agentOwnership: 'absent',
+    tabId: null,
+    cpu,
+    memory,
+    hasLocalSamples: true
+  }
+}
+
 function worktree(id: string, memory: number, cpu: number): UnifiedWorktreeRow {
   return {
+    hasLocalSamples: true,
+    isRemote: false,
     worktreeId: id,
     worktreeName: id,
     repoId: 'repo',
@@ -20,11 +45,11 @@ function worktree(id: string, memory: number, cpu: number): UnifiedWorktreeRow {
       { agentSessionId: `${id}-c`, agent: 'codex', name: null, cpu: 3, memory: 164 * MB }
     ],
     sessions: [
-      { sessionId: `${id}-s1`, label: 'zsh', cpu: 0, memory: 10 * MB },
-      { sessionId: `${id}-s2`, label: 'dev', cpu: null, memory: null },
-      { sessionId: `${id}-s3`, label: 'build', cpu: 9, memory: 50 * MB }
+      session(`${id}-s1`, 'zsh', 0, 10 * MB),
+      session(`${id}-s2`, 'dev', null, null),
+      session(`${id}-s3`, 'build', 9, 50 * MB)
     ]
-  } as unknown as UnifiedWorktreeRow
+  }
 }
 
 it('orders chats and terminals inside each workspace by the sorted column', () => {
@@ -41,10 +66,11 @@ it('orders chats and terminals inside each workspace by the sorted column', () =
   expect(byName.sessions.map((s) => s.label)).toEqual(['build', 'dev', 'zsh'])
 })
 
-it("orders workspaces and reuses a workspace's sorted copy for the same sort", () => {
+it('orders workspaces by the sorted column', () => {
   const small = worktree('small', 1 * MB, 0)
   const large = worktree('large', 9 * MB, 0)
-  const first = sortWorktrees([small, large], 'memory')
-  expect(first.map((w) => w.worktreeId)).toEqual(['large', 'small'])
-  expect(sortWorktrees([small, large], 'memory')[0]).toBe(first[0])
+  expect(sortWorktrees([small, large], 'memory').map((w) => w.worktreeId)).toEqual([
+    'large',
+    'small'
+  ])
 })

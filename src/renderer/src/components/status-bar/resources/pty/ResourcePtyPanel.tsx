@@ -138,8 +138,9 @@ export function ResourcePtyPanel({
           )}
         </span>
         {observedTime !== null && (
-          <span className="shrink-0 tabular-nums" title={observedLabel} aria-label={observedLabel}>
-            {observedTime}
+          <span className="shrink-0 tabular-nums" title={observedLabel}>
+            <span className="sr-only">{observedLabel}</span>
+            <span aria-hidden>{observedTime}</span>
           </span>
         )}
       </div>

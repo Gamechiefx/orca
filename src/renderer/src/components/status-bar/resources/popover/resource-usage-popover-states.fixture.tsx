@@ -8,6 +8,10 @@ import type {
 import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import type { WorkspaceSpaceAnalysis } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import type { AppState } from '../../../../store/types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { makeWorktree } from '../../../../store/slices/worktrees/worktree.test-fixture'
 
 const GiB = 1024 * 1024 * 1024
 const MiB = 1024 * 1024
@@ -211,32 +215,31 @@ const SCENARIO_SPACE: WorkspaceSpaceAnalysis = {
 }
 
 function scenarioStore(kind: ScenarioKind): Partial<AppState> {
-  const repo = (id: string, displayName: string) =>
-    ({
-      id,
-      displayName,
-      path: `/work/${displayName}`,
-      kind: 'git'
-    }) as unknown as AppState['repos'][number]
-  const wt = (id: string, repoId: string, displayName: string) =>
-    ({
+  const repo = (id: string, displayName: string): Repo => ({
+    id,
+    displayName,
+    path: `/work/${displayName}`,
+    badgeColor: '#4f46e5',
+    addedAt: 0
+  })
+  const wt = (id: string, repoId: string, displayName: string): Worktree =>
+    makeWorktree({
       id,
       repoId,
       displayName,
       path: `/work/${id}`,
       isMainWorktree: displayName === 'main'
-    }) as unknown as AppState['worktreesByRepo'][string][number]
-  const tab = (id: string, worktreeId: string, ptyId: string, title: string) =>
-    ({
-      id,
-      worktreeId,
-      ptyId,
-      title,
-      customTitle: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 1
-    }) as AppState['tabsByWorktree'][string][number]
+    })
+  const tab = (id: string, worktreeId: string, ptyId: string, title: string): TerminalTab => ({
+    id,
+    worktreeId,
+    ptyId,
+    title,
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1
+  })
   return {
     memorySnapshot: scenarioSnapshot(kind),
     workspaceSessionReady: true,

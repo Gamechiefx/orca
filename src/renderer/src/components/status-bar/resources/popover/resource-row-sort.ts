@@ -60,6 +60,22 @@ const sessionRow = (session: UnifiedSessionRow) => ({
   id: session.sessionId
 })
 
+// The merge keeps an unchanged chat array, so its sorted copy is reused and ChatRows skips the render.
+const sortedChats = new WeakMap<
+  readonly ChatAgentMemory[],
+  { sort: SortOption; sorted: ChatAgentMemory[] }
+>()
+
+function sortChats(chats: readonly ChatAgentMemory[], sort: SortOption): ChatAgentMemory[] {
+  const cached = sortedChats.get(chats)
+  if (cached?.sort === sort) {
+    return cached.sorted
+  }
+  const sorted = sortRows(chats, sort, chatRow)
+  sortedChats.set(chats, { sort, sorted })
+  return sorted
+}
+
 // Keyed by the merged row, which an unchanged workspace keeps, so its memoized rows keep their props.
 const sortedChildren = new WeakMap<
   UnifiedWorktreeRow,
@@ -74,7 +90,7 @@ function withSortedChildren(worktree: UnifiedWorktreeRow, sort: SortOption): Uni
   }
   const sorted = {
     ...worktree,
-    chats: worktree.chats && sortRows(worktree.chats, sort, chatRow),
+    chats: worktree.chats && sortChats(worktree.chats, sort),
     sessions: sortRows(worktree.sessions, sort, sessionRow)
   }
   sortedChildren.set(worktree, { sort, sorted })
