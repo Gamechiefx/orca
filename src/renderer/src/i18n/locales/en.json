@@ -26521,7 +26521,8 @@
       "linkedAndUnavailable": "{{value0}} in linked worktrees · {{value1}} unavailable",
       "linked": "Linked",
       "linkedAndScannedCount_one": "{{size}} in linked worktrees · {{count}} workspace",
-      "linkedAndScannedCount_other": "{{size}} in linked worktrees · {{count}} workspaces"
+      "linkedAndScannedCount_other": "{{size}} in linked worktrees · {{count}} workspaces",
+      "rescan": "Rescan"
     },
     "savedScan": {
       "folderDetailsUnavailable": "Folder details are not saved with past scans. Refresh to inspect this workspace."
@@ -26796,7 +26797,9 @@
       "selectAll": "Select all terminals",
       "selectAllShort": "Select all",
       "endSelected": "End selected ({{count}})",
-      "selectNamed": "Select {{terminal}}"
+      "selectNamed": "Select {{terminal}}",
+      "localOwnedCountShort_one": "{{count}} Orca PTY",
+      "localOwnedCountShort_other": "{{count}} Orca PTYs"
     },
     "resources": "Resources",
     "ptys": "PTYs",
@@ -26817,7 +26820,14 @@
     "chatRow": {
       "tooltip": "{{agent}} chat, including the processes running under it"
     },
-    "sharedAgentProcesses": "Shared agent processes"
+    "sharedAgentProcesses": "Shared agent processes",
+    "homeFolder": "Home folder",
+    "orphanTerminals_one": "{{count}} orphan terminal",
+    "orphanTerminals_other": "{{count}} orphan terminals",
+    "moreActions": "More actions",
+    "stale": "Stale",
+    "restartLocalMenu": "Restart local daemon…",
+    "endAllLocalMenu": "End all local sessions…"
   },
   "browserExtensions": {
     "permission": {

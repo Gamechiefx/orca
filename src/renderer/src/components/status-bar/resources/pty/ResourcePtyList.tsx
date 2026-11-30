@@ -3,6 +3,9 @@ import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ResourcePtyGroup, ResourcePtyRow as PtyRow } from './resource-pty-view-model'
 import { ResourcePtyRow } from './ResourcePtyRow'
+import { cn } from '@/lib/class-names'
+import { RESOURCE_ROW_CLS } from '../popover/resource-usage-metrics'
+import { resourceProjectGroupLabel } from '../popover/resource-project-group-label'
 
 type ListItem =
   | { kind: 'project'; key: string; name: string | null; count: number }
@@ -63,7 +66,7 @@ export function ResourcePtyList({
       rows={items}
       getRowKey={(item) => item.key}
       scrollElement={scrollElement}
-      estimateRowHeightPx={40}
+      estimateRowHeightPx={28}
       announceListPosition
       renderRow={(item) => {
         switch (item.kind) {
@@ -71,20 +74,29 @@ export function ResourcePtyList({
             return (
               <h3
                 key={item.key}
-                className="flex justify-between px-3 pt-3 pb-1 text-2xs font-semibold uppercase tracking-wide"
+                className={cn(RESOURCE_ROW_CLS, 'font-medium hover:bg-transparent')}
+                title={item.name ?? undefined}
               >
-                <span>{item.name ?? t('resourceManager.pty.unassigned', 'Unassigned')}</span>
-                <span>{item.count}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {item.name === null
+                    ? t('resourceManager.pty.unassigned', 'Unassigned')
+                    : resourceProjectGroupLabel(item.name, t)}
+                </span>
+                <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                  {item.count}
+                </span>
               </h3>
             )
           case 'workspace':
             return (
               <div
                 key={item.key}
-                className="flex justify-between py-1 pr-4 pl-3 text-xs text-muted-foreground"
+                className={cn(RESOURCE_ROW_CLS, 'hover:bg-transparent')}
+                title={item.name}
               >
-                <span className="truncate">{item.name}</span>
-                <span>{item.count}</span>
+                {/* Why: 18px per level, so a terminal's checkbox sits under its workspace's name. */}
+                <span className="min-w-0 flex-1 truncate ps-[18px]">{item.name}</span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">{item.count}</span>
               </div>
             )
           case 'session':

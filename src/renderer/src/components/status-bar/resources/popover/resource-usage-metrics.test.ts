@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { formatMemoryCompact } from './resource-usage-metrics'
+import { formatCpu, formatMemoryCompact } from './resource-usage-metrics'
+import { resourceProjectGroupLabel } from './resource-project-group-label'
 
 const MB = 1024 * 1024
 const GB = 1024 * MB
@@ -18,4 +19,27 @@ it('rounds to whole MB first and keeps GB labels short', () => {
   for (const [bytes, label] of cases) {
     expect(formatMemoryCompact(bytes)).toBe(label)
   }
+})
+
+it('shows CPU as whole percents, with <1% for small non-zero samples', () => {
+  const cases: [number, string][] = [
+    [0, '0%'],
+    [-0.2, '0%'],
+    [Number.NaN, '0%'],
+    [0.01, '<1%'],
+    [0.49, '<1%'],
+    [0.5, '1%'],
+    [34.4, '34%'],
+    [304.1, '304%']
+  ]
+  for (const [percent, label] of cases) {
+    expect(formatCpu(percent)).toBe(label)
+  }
+})
+
+it('labels a bare home-path project "Home folder" and leaves other names alone', () => {
+  expect(resourceProjectGroupLabel('~')).toBe('Home folder')
+  expect(resourceProjectGroupLabel(' ~ ')).toBe('Home folder')
+  expect(resourceProjectGroupLabel('~/work')).toBe('~/work')
+  expect(resourceProjectGroupLabel('atlas-web')).toBe('atlas-web')
 })

@@ -45,8 +45,7 @@ export const ownerBreakdown = defineFixture({
       ownerSplit: typicalOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 0
+      commitToneClass: null
     })
 })
 
@@ -57,8 +56,7 @@ export const lightUsage = defineFixture({
       ownerSplit: lightOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 0
+      commitToneClass: null
     })
 })
 
@@ -68,8 +66,7 @@ export const unknownCapacity = defineFixture({
     renderResourceUsageSummary({
       ownerSplit: typicalOwnerSplit,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 0
+      commitToneClass: null
     })
 })
 
@@ -80,8 +77,7 @@ export const overRamUsage = defineFixture({
       ownerSplit: overRamOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: '34.20 GB',
-      commitToneClass: 'text-red-500',
-      orphanCount: 1
+      commitToneClass: 'text-red-500'
     })
 })
 
@@ -94,8 +90,7 @@ export const narrowLongLabels = defineFixture({
         ownerSplit: typicalOwnerSplit,
         hostTotalMemory: HOST_36_GB,
         commitBadgeLabel: null,
-        commitToneClass: null,
-        orphanCount: 0
+        commitToneClass: null
       },
       longLabelTranslate
     )
@@ -108,8 +103,7 @@ export const orphanSummary = defineFixture({
       ownerSplit: typicalOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: null,
-      commitToneClass: null,
-      orphanCount: 2
+      commitToneClass: null
     })
 })
 
