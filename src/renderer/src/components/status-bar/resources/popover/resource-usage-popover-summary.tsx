@@ -21,12 +21,15 @@ export function renderResourceUsagePopoverHeaderActions(
   {
     daemonActions,
     onRefresh,
-    stale
+    stale,
+    staleSince
   }: {
     daemonActions: DaemonActionsApi
     onRefresh?: () => void
     /** The terminal list failed to refresh while memory numbers stayed live; Refresh retries it. */
     stale: boolean
+    /** The terminal list's last good read, as a display time. */
+    staleSince: string | null
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -53,9 +56,18 @@ export function renderResourceUsagePopoverHeaderActions(
             </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6} className="max-w-[240px]">
-            {t(
-              'auto.components.status.bar.ResourceUsageStatusSegment.e7cf14ec78',
-              'Terminal sessions unavailable. The list may be stale.'
+            <div>
+              {t(
+                'auto.components.status.bar.ResourceUsageStatusSegment.e7cf14ec78',
+                'Terminal sessions unavailable. The list may be stale.'
+              )}
+            </div>
+            {staleSince && (
+              <div>
+                {t('resourceManager.pty.observedTime', 'Last observed {{time}}', {
+                  time: staleSince
+                })}
+              </div>
             )}
           </TooltipContent>
         </Tooltip>
@@ -109,7 +121,7 @@ export function renderResourceUsagePopoverHeaderActions(
             onSelect={() => daemonActions.setPending('killAll')}
           >
             <Trash2 className="size-3.5" />
-            {t('resourceManager.endAllLocalMenu', 'End all local sessions…')}
+            {t('resourceManager.killAllSessionsMenu', 'Kill all sessions…')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

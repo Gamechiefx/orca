@@ -12,11 +12,12 @@ import { ResourcePtyDetails, resourcePtyBindingLabel } from './ResourcePtyDetail
 import { ptyTerminationReason } from './use-resource-pty-actions'
 import { RESOURCE_ROW_CLS } from '../popover/resource-usage-metrics'
 
-// Row inset 8px + one 18px level + 12px icon column + 6px gap: details and errors start under the name.
-const UNDER_NAME_CLS = 'ps-[44px] pe-2'
+// Row inset 8px + 12px icon column + 6px gap, plus 18px per level: details and errors start under the name.
+const UNDER_NAME_PAD_PX = 26
 
 export const ResourcePtyRow = memo(function ResourcePtyRow({
   row,
+  level,
   observedAt,
   unverifiable,
   ending,
@@ -27,6 +28,8 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
   onNavigate
 }: {
   row: PtyRow
+  /** Indent level; the checkbox fills that level's 12px icon column. */
+  level: number
   observedAt: number | null
   unverifiable: boolean
   ending: boolean
@@ -58,10 +61,12 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
     >
       <Collapsible>
         <div className={RESOURCE_ROW_CLS}>
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 ps-[18px]">
+          <div
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+            style={{ paddingInlineStart: level * 18 }}
+          >
             <Checkbox
-              // Why: the 16px box straddles the rows' 12px icon column.
-              className="-m-0.5"
+              size="sm"
               checked={selected}
               disabled={ending || !!endUnavailable}
               aria-label={t('resourceManager.pty.selectNamed', 'Select {{terminal}}', {
@@ -73,11 +78,18 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
               <button
                 type="button"
                 className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left outline-none focus-visible:underline"
-                aria-label={t('resourceManager.pty.detailsNamed', 'Details for {{terminal}}', {
-                  terminal: row.label
-                })}
               >
-                <span className="min-w-0 max-w-[70%] shrink-0 truncate" title={row.label}>
+                {/* Why: the name reads as "Details for zsh"; the visible tag and context stay in the button's name. */}
+                <span className="sr-only">
+                  {t('resourceManager.pty.detailsNamed', 'Details for {{terminal}}', {
+                    terminal: row.label
+                  })}
+                </span>
+                <span
+                  className="min-w-0 max-w-[70%] shrink-0 truncate"
+                  title={row.label}
+                  aria-hidden
+                >
                   {row.label}
                 </span>
                 {row.binding === 'unbound' && (
@@ -154,12 +166,16 @@ export const ResourcePtyRow = memo(function ResourcePtyRow({
           </div>
         </div>
         <CollapsibleContent>
-          <div className={UNDER_NAME_CLS}>
+          <div className="pe-2" style={{ paddingInlineStart: UNDER_NAME_PAD_PX + level * 18 }}>
             <ResourcePtyDetails row={row} observedAt={observedAt} />
           </div>
         </CollapsibleContent>
         {error && (
-          <p role="alert" className={cn(UNDER_NAME_CLS, 'pb-1 text-2xs text-destructive')}>
+          <p
+            role="alert"
+            className="pe-2 pb-1 text-2xs text-destructive"
+            style={{ paddingInlineStart: UNDER_NAME_PAD_PX + level * 18 }}
+          >
             {error}
           </p>
         )}

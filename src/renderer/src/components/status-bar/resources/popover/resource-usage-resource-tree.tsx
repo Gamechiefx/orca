@@ -3,66 +3,16 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useWorktreeMap } from '../../../../store/slices/worktrees/listing/use-worktree-catalog'
 import type {
-  Metric,
   UnifiedProjectGroup,
-  UnifiedSessionRow,
-  UnifiedWorktreeRow
+  UnifiedSessionRow
 } from '../workspace-attribution/resource-usage-merge-types'
 import { MetricPair, RESOURCE_ROW_CLS, ResourceRowLead } from './resource-usage-metrics'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
 import { cn } from '@/lib/class-names'
 import { RuntimePaneTitlesProvider, WorktreeRow } from './resource-usage-session-rows'
+import { sortProjectGroups, sortWorktrees, type SortOption } from './resource-row-sort'
 
-export type SortOption = 'memory' | 'cpu' | 'name'
-
-function compareMetricDesc(a: Metric, b: Metric): number {
-  // Keep unsampled rows after measured consumers in descending metric sorts.
-  if (a === null && b === null) {
-    return 0
-  }
-  if (a === null) {
-    return 1
-  }
-  if (b === null) {
-    return -1
-  }
-  return b - a
-}
-
-// Locale order can call distinct ids equal; code units never do.
-function compareCodeUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
-}
-
-function sortWorktrees(list: UnifiedWorktreeRow[], sort: SortOption): UnifiedWorktreeRow[] {
-  const copy = [...list]
-  if (sort === 'memory') {
-    copy.sort((a, b) => compareMetricDesc(a.memory, b.memory))
-  } else if (sort === 'cpu') {
-    copy.sort((a, b) => compareMetricDesc(a.cpu, b.cpu))
-  } else {
-    // Ties keep a fixed order, whichever source a workspace's row came from.
-    copy.sort(
-      (a, b) =>
-        a.worktreeName.localeCompare(b.worktreeName) || compareCodeUnits(a.worktreeId, b.worktreeId)
-    )
-  }
-  return copy
-}
-
-function sortProjectGroups(groups: UnifiedProjectGroup[], sort: SortOption): UnifiedProjectGroup[] {
-  const copy = [...groups]
-  if (sort === 'memory') {
-    copy.sort((a, b) => compareMetricDesc(a.memory, b.memory))
-  } else if (sort === 'cpu') {
-    copy.sort((a, b) => compareMetricDesc(a.cpu, b.cpu))
-  } else {
-    copy.sort(
-      (a, b) => a.repoName.localeCompare(b.repoName) || compareCodeUnits(a.repoId, b.repoId)
-    )
-  }
-  return copy
-}
+export type { SortOption } from './resource-row-sort'
 
 type ProjectRowsProps = {
   activeWorktreeId: string | null

@@ -25,7 +25,8 @@ it('shows CPU as whole percents, with <1% for small non-zero samples', () => {
   const cases: [number, string][] = [
     [0, '0%'],
     [-0.2, '0%'],
-    [Number.NaN, '0%'],
+    [Number.NaN, '—'],
+    [Number.POSITIVE_INFINITY, '—'],
     [0.01, '<1%'],
     [0.49, '<1%'],
     [0.5, '1%'],
@@ -37,9 +38,10 @@ it('shows CPU as whole percents, with <1% for small non-zero samples', () => {
   }
 })
 
-it('labels a bare home-path project "Home folder" and leaves other names alone', () => {
-  expect(resourceProjectGroupLabel('~')).toBe('Home folder')
-  expect(resourceProjectGroupLabel(' ~ ')).toBe('Home folder')
-  expect(resourceProjectGroupLabel('~/work')).toBe('~/work')
-  expect(resourceProjectGroupLabel('atlas-web')).toBe('atlas-web')
+it('gives only a bare home-path project the localized home-folder label', () => {
+  const t = ((key: string) => `<${key}>`) as Parameters<typeof resourceProjectGroupLabel>[1]
+  expect(resourceProjectGroupLabel('~', t)).toBe('<resourceManager.homeFolder>')
+  expect(resourceProjectGroupLabel(' ~ ', t)).toBe('<resourceManager.homeFolder>')
+  expect(resourceProjectGroupLabel('~/work', t)).toBe('~/work')
+  expect(resourceProjectGroupLabel('atlas-web', t)).toBe('atlas-web')
 })

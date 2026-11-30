@@ -130,23 +130,19 @@ export function renderResourceUsagePopoverBody(
         ))}
         {sharedAgentUsage && <SharedAgentProcessesRow usage={sharedAgentUsage} />}
 
-        {listsNothing && resourceSnapshot && (
-          <div className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}>
-            <ResourceRowLead level={0}>
-              {t(
-                'auto.components.status.bar.ResourceUsageStatusSegment.27a74f91f0',
-                'Nothing running right now'
-              )}
-            </ResourceRowLead>
-          </div>
-        )}
-
         {resourceSnapshot && (
           <AppSection
             app={resourceSnapshot.app}
             isCollapsed={appCollapsed}
             onToggle={() => setAppCollapsed((v) => !v)}
           />
+        )}
+
+        {/* Why: after the always-present Orca row, on the text edge, so it reads as a note rather than a row. */}
+        {listsNothing && resourceSnapshot && (
+          <p className="px-2 py-1.5 text-2xs text-muted-foreground">
+            {t('resourceManager.noWorkspacesRunning', 'No workspaces or agents running')}
+          </p>
         )}
 
         {!resourceSnapshot && !daemonUnreachable && (
@@ -214,9 +210,9 @@ export function renderResourceUsagePopoverFooter(
         <div className={RESOURCE_ROW_CLS}>
           <ResourceRowLead level={0} icon={<Terminal className="size-3" aria-hidden />}>
             <span className="min-w-0 flex-1 truncate">
-              {t('resourceManager.orphanTerminals', '{{count}} orphan terminals', {
+              {t('resourceManager.terminalsWithNoTab', '{{count}} terminals with no tab', {
                 count: orphanCount,
-                defaultValue_one: '{{count}} orphan terminal'
+                defaultValue_one: '{{count}} terminal with no tab'
               })}
             </span>
           </ResourceRowLead>
@@ -226,9 +222,12 @@ export function renderResourceUsagePopoverFooter(
             className="-mr-2 shrink-0"
             onClick={() => void handleKillOrphans()}
             aria-label={t(
-              'auto.components.status.bar.ResourceUsageStatusSegment.endOrphanTerminals',
-              'End {{count}} orphan terminals',
-              { count: orphanCount, defaultValue_one: 'End {{count}} orphan terminal' }
+              'resourceManager.endTerminalsWithNoTab',
+              'End {{count}} terminals with no tab',
+              {
+                count: orphanCount,
+                defaultValue_one: 'End {{count}} terminal with no tab'
+              }
             )}
           >
             {t('resourceManager.pty.endShort', 'End')}
@@ -248,7 +247,8 @@ export function renderResourceUsagePopoverFooter(
             )}
           </span>
         </ResourceRowLead>
-        <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+        {/* Why: the chevron glyph is inset in its box; pull it out so it ends on the 12px edge. */}
+        <ChevronRight className="-mr-1 size-3 shrink-0 text-muted-foreground" aria-hidden />
       </button>
     </>
   )

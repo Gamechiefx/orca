@@ -147,7 +147,7 @@ export function ResourcePtyPanel({
         <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-border px-3 text-2xs text-muted-foreground">
           <label className="flex min-w-0 flex-1 items-center gap-1.5">
             <Checkbox
-              className="-m-0.5"
+              size="sm"
               aria-label={t('resourceManager.pty.selectAll', 'Select all terminals')}
               checked={
                 allSelected ? true : selection.selectedKeys.size > 0 ? 'indeterminate' : false
@@ -159,26 +159,32 @@ export function ResourcePtyPanel({
               {t('resourceManager.pty.selectAllShort', 'Select all')}
             </span>
           </label>
-          <Button
-            variant={selection.selectedItems.length > 0 ? 'ghost-destructive' : 'ghost-muted'}
-            size="xs"
-            className="-mr-2 shrink-0"
-            disabled={selection.selectedItems.length === 0}
-            onClick={(event) => {
-              const focusedRow =
-                event.currentTarget.ownerDocument.activeElement?.closest('[data-resource-pty-row]')
-              focusBodyBeforeEnd(
-                selection.selectedKeys.has(focusedRow?.getAttribute('data-resource-pty-row') ?? '')
-                  ? (focusedRow ?? null)
-                  : event.currentTarget
-              )
-              void actions.endMany(selection.selectedItems)
-            }}
-          >
-            {t('resourceManager.pty.endSelected', 'End selected ({{count}})', {
-              count: selection.selectedItems.length
-            })}
-          </Button>
+          {/* Why: shown only with a selection, so an unusable action doesn't sit greyed out. */}
+          {selection.selectedItems.length > 0 && (
+            <Button
+              variant="ghost-destructive"
+              size="xs"
+              className="-mr-2 shrink-0"
+              onClick={(event) => {
+                const focusedRow =
+                  event.currentTarget.ownerDocument.activeElement?.closest(
+                    '[data-resource-pty-row]'
+                  )
+                focusBodyBeforeEnd(
+                  selection.selectedKeys.has(
+                    focusedRow?.getAttribute('data-resource-pty-row') ?? ''
+                  )
+                    ? (focusedRow ?? null)
+                    : event.currentTarget
+                )
+                void actions.endMany(selection.selectedItems)
+              }}
+            >
+              {t('resourceManager.pty.endSelected', 'End selected ({{count}})', {
+                count: selection.selectedItems.length
+              })}
+            </Button>
+          )}
         </div>
       )}
       {inventory.sessionsError && (

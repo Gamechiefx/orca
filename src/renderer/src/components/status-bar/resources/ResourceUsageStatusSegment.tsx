@@ -1,6 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Activity, Terminal } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel } from './pty/ResourcePtyPanel'
 import React from 'react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -22,6 +22,7 @@ import { WorkspaceSpaceCompactPanel } from '../workspace-storage/WorkspaceSpaceC
 
 export function ResourceUsageStatusSegment(): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const controller = useResourceUsageStatusController()
   const {
     open,
@@ -144,6 +145,10 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                       controller.selectedTab === 'resources' &&
                       !daemonUnreachable &&
                       sessionsOnlyError,
+                    staleSince:
+                      controller.resourcesObservedAt === null
+                        ? null
+                        : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
                     onRefresh:
                       controller.selectedTab === 'ptys'
                         ? () => void controller.localPtyInventory.refreshSessions()

@@ -55,7 +55,10 @@ export function formatMemoryCompact(bytes: number, style: 'usage' | 'capacity' =
 
 // Why: ps %cpu is a smoothed average, so decimals would be false precision.
 export function formatCpu(percent: number): string {
-  if (!(percent > 0)) {
+  if (!Number.isFinite(percent)) {
+    return '—'
+  }
+  if (percent <= 0) {
     return '0%'
   }
   return percent < 0.5 ? '<1%' : `${Math.round(percent)}%`
@@ -87,15 +90,13 @@ export function MetricPair({
         )}
       >
         <span
-          className={cn(
-            action &&
-              'group-hover/row:invisible group-focus-within/row:invisible [@media(hover:none)]:invisible'
-          )}
+          className={cn(action && 'group-hover/row:invisible group-focus-within/row:invisible')}
         >
           {cpu === null ? '—' : formatCpu(cpu)}
         </span>
         {action && (
-          <span className="absolute inset-y-0 right-0 flex items-center justify-end can-hover:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+          // Why: CPU stays readable on every device; the action takes its cell only while the row is hovered or focused.
+          <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center justify-end opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-focus-within/row:pointer-events-auto group-focus-within/row:opacity-100">
             {action}
           </span>
         )}

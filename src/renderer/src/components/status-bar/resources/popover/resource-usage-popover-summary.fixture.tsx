@@ -96,17 +96,6 @@ export const narrowLongLabels = defineFixture({
     )
 })
 
-export const orphanSummary = defineFixture({
-  width: 420,
-  render: () =>
-    renderResourceUsageSummary({
-      ownerSplit: typicalOwnerSplit,
-      hostTotalMemory: HOST_36_GB,
-      commitBadgeLabel: null,
-      commitToneClass: null
-    })
-})
-
 const windowsSnapshot: MemorySnapshot = {
   app: {
     cpu: 138,

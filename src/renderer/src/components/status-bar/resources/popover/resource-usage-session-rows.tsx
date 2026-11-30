@@ -81,7 +81,6 @@ export function SessionRow({
   onNavigate,
   onKill
 }: SessionRowProps): React.JSX.Element {
-  const t = useTranslate()
   const clickable = session.tabId !== null && session.bound
   const handleClick = (): void => {
     if (clickable && session.tabId) {
@@ -131,28 +130,64 @@ export function SessionRow({
         memory={session.memory}
         secondary
         action={
-          session.readOnly ? undefined : (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                const current = currentLabel(session)
-                onKill(current === session.label ? session : { ...session, label: current })
-              }}
-              className={ROW_ACTION_BUTTON_CLS}
-              aria-label={t(
-                'auto.components.status.bar.ResourceUsageStatusSegment.fa6d36758d',
-                'Kill session {{value0}}',
-                { value0: session.sessionId }
-              )}
-            >
-              <X className="size-3" />
-            </button>
+          session.readOnly ? undefined : session.liveTitleTabId ? (
+            <LiveTitleKillButton tabId={session.liveTitleTabId} session={session} onKill={onKill} />
+          ) : (
+            <SessionKillButton name={session.label} session={session} onKill={onKill} />
           )
         }
       />
     </div>
   )
+}
+
+/** The row's × over its CPU cell; named after the row as drawn, so it reads "End zsh". */
+function SessionKillButton({
+  name,
+  session,
+  onKill
+}: {
+  name: string
+  session: UnifiedSessionRow
+  onKill: (session: UnifiedSessionRow) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('resourceManager.pty.endNamed', 'End {{terminal}}', { terminal: name })
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            const current = currentLabel(session)
+            onKill(current === session.label ? session : { ...session, label: current })
+          }}
+          className={ROW_ACTION_BUTTON_CLS}
+          aria-label={label}
+        >
+          <X className="size-3" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4} className="z-[70]">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Only live-titled rows read the title map, so other rows skip title churn. */
+function LiveTitleKillButton({
+  tabId,
+  session,
+  onKill
+}: {
+  tabId: string
+  session: UnifiedSessionRow
+  onKill: (session: UnifiedSessionRow) => void
+}): React.JSX.Element {
+  const liveTitle = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId])
+  return <SessionKillButton name={liveTitle || session.label} session={session} onKill={onKill} />
 }
 
 function BrowserRow({

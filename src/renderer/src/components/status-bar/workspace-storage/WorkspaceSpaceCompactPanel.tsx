@@ -74,16 +74,14 @@ export function WorkspaceSpaceCompactPanel({
           'auto.components.status.bar.WorkspaceSpaceCompactPanel.0583c806ac',
           'Workspace disk usage is not scanned.'
         )
-  const statusText = (
-    <span
-      className="min-w-0 flex-1 truncate text-2xs text-muted-foreground"
-      title={analysis ? undefined : status}
-    >
-      {status}
-    </span>
-  )
+  // Why: the row shows a short status so it fits at 320px; the full sentence is in the tooltip.
+  const shortStatus = isScanning
+    ? (progressLabel ?? getWorkspaceSpaceScanningFallbackLabel(t))
+    : analysis
+      ? formatBytes(analysis.reclaimableBytes)
+      : t('workspaceSpace.compact.notScanned', 'Not scanned')
 
-  // Why: one row in the footer's row style; the scanned totals move into the status tooltip.
+  // Why: one row in the footer's row style; the full status and scanned totals live in its tooltip.
   return (
     <>
       <div className={RESOURCE_ROW_CLS}>
@@ -94,11 +92,18 @@ export function WorkspaceSpaceCompactPanel({
           <span className="shrink-0 text-2xs text-muted-foreground">
             {t('auto.components.status.bar.WorkspaceSpaceCompactPanel.c361440dc0', 'Beta')}
           </span>
-          {analysis ? (
-            <Tooltip>
-              <TooltipTrigger asChild>{statusText}</TooltipTrigger>
-              <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
-                <div className="mb-1 text-pretty">{status}</div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                tabIndex={0}
+                className="min-w-0 flex-1 truncate rounded-sm text-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {shortStatus}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6} className="max-w-[260px]">
+              <div className={analysis ? 'mb-1' : undefined}>{status}</div>
+              {analysis ? (
                 <dl className="grid grid-cols-[auto_auto] gap-x-3 tabular-nums">
                   <dt className="opacity-70">
                     {t(
@@ -119,11 +124,9 @@ export function WorkspaceSpaceCompactPanel({
                     {getWorkspaceSpaceScanTimeLabel(analysis.scannedAt, undefined, intlLocale)}
                   </dd>
                 </dl>
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            statusText
-          )}
+              ) : null}
+            </TooltipContent>
+          </Tooltip>
         </ResourceRowLead>
         <div className="-mr-2 flex shrink-0 items-center">
           <Button
